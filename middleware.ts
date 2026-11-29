@@ -7,7 +7,7 @@ export async function middleware(request: NextRequest) {
   }
 
   if (request.nextUrl.pathname === "/admin" || request.nextUrl.pathname.startsWith("/admin/")) {
-    return notFound();
+    return redirectHome(request);
   }
 
   if (request.nextUrl.pathname === "/manga1004") {
@@ -17,7 +17,7 @@ export async function middleware(request: NextRequest) {
   if (request.nextUrl.pathname.startsWith("/manga1004/")) {
     const session = request.cookies.get("manga24_admin_session")?.value;
     if (!(await hasValidSession(session))) {
-      return notFound();
+      return redirectHome(request);
     }
     return nextWithLocale(request, true);
   }
@@ -81,14 +81,11 @@ function isPrivatePath(pathname: string) {
   return pathname.startsWith("/api/") || pathname === "/en/report" || pathname === "/es/report";
 }
 
-function notFound() {
-  return new NextResponse("Not Found", {
-    status: 404,
-    headers: {
-      "Cache-Control": "no-store",
-      "X-Robots-Tag": "noindex, nofollow"
-    }
-  });
+function redirectHome(request: NextRequest) {
+  const response = NextResponse.redirect(new URL("/", request.url));
+  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return response;
 }
 
 async function hasValidSession(value: string | undefined) {
