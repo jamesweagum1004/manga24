@@ -111,6 +111,16 @@ export async function getCopyrightRemovalAssets(titleIds: string[], chapterIds: 
   return [...grouped.values()].map((group) => ({ ...group, assets: [...new Map(group.assets.map((asset) => [`${asset.provider}:${asset.bucket ?? ""}:${asset.objectKey}`, asset])).values()] }));
 }
 
+export async function validateCopyrightRemovalSelection(titleIds: string[], chapterIds: string[]) {
+  const uniqueTitleIds = [...new Set(titleIds)];
+  const uniqueChapterIds = [...new Set(chapterIds)];
+  const [titleRows, chapterRows] = await Promise.all([
+    uniqueTitleIds.length ? getDb().select({ id: titles.id }).from(titles).where(inArray(titles.id, uniqueTitleIds)) : [],
+    uniqueChapterIds.length ? getDb().select({ id: chapters.id, titleId: chapters.titleId }).from(chapters).where(inArray(chapters.id, uniqueChapterIds)) : []
+  ]);
+  return { titleIds: titleRows.map((row) => row.id), chapters: chapterRows };
+}
+
 export async function deleteCopyrightDbTargets(titleIds: string[], chapterIds: string[]) {
   const uniqueTitleIds = [...new Set(titleIds)];
   const uniqueChapterIds = [...new Set(chapterIds)];

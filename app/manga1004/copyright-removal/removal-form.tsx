@@ -3,7 +3,15 @@
 import { useState, useTransition } from "react";
 import { deleteCopyrightUrls, previewCopyrightUrls, type CopyrightRemovalPreview, type CopyrightRemovalResult } from "./actions";
 
-const deleteBatchSize = 20;
+const deleteBatchSize = 5;
+
+type DeletionRun = {
+  batches: string[][];
+  nextBatch: number;
+  totalBatches: number;
+  deletedTitles: number;
+  deletedChapters: number;
+};
 
 export function CopyrightRemovalForm() {
   const [input, setInput] = useState("");
@@ -11,6 +19,7 @@ export function CopyrightRemovalForm() {
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [result, setResult] = useState<CopyrightRemovalResult | null>(null);
   const [deleteProgress, setDeleteProgress] = useState<{ complete: number; total: number } | null>(null);
+  const [resumeRun, setResumeRun] = useState<DeletionRun | null>(null);
   const [isPreviewing, startPreview] = useTransition();
   const [isDeleting, startDelete] = useTransition();
   const selectable = preview?.targets ?? [];
@@ -20,6 +29,7 @@ export function CopyrightRemovalForm() {
   function runPreview() {
     setResult(null);
     setDeleteProgress(null);
+    setResumeRun(null);
     startPreview(async () => {
       const next = await previewCopyrightUrls(input);
       setPreview(next);
@@ -34,29 +44,47 @@ export function CopyrightRemovalForm() {
     const details = [titleCount ? `${titleCount}개 작품(모든 챕터 포함)` : "", chapterCount ? `${chapterCount}개 챕터` : ""].filter(Boolean).join(" 및 ");
     if (!window.confirm(`${details}을(를) 영구 삭제합니다. 저장된 커버와 페이지 이미지도 삭제됩니다. 계속하시겠습니까?`)) return;
 
-    const batches: typeof selectedTargets[] = [];
-    for (let offset = 0; offset < selectedTargets.length; offset += deleteBatchSize) batches.push(selectedTargets.slice(offset, offset + deleteBatchSize));
-    setDeleteProgress({ complete: 0, total: batches.length });
+    const keys = selectedTargets.map((target) => target.key);
+    const batches: string[][] = [];
+    for (let offset = 0; offset < keys.length; offset += deleteBatchSize) batches.push(keys.slice(offset, offset + deleteBatchSize));
+    processDeletion({ batches, nextBatch: 0, totalBatches: batches.length, deletedTitles: 0, deletedChapters: 0 });
+  }
+
+  function processDeletion(run: DeletionRun) {
+    setResumeRun(run);
+    setDeleteProgress({ complete: run.nextBatch, total: run.totalBatches });
     startDelete(async () => {
-      let deletedTitles = 0;
-      let deletedChapters = 0;
-      for (const [index, batch] of batches.entries()) {
+      let current = run;
+      for (let index = run.nextBatch; index < run.totalBatches; index += 1) {
+        const batch = run.batches[index];
         const formData = new FormData();
-        formData.set("urls", input);
-        for (const target of batch) formData.append("selectedTargets", target.key);
-        const next = await deleteCopyrightUrls(formData);
-        if (!next.success) {
-          setResult({ success: false, deletedTitles, deletedChapters, error: `${next.error ?? "삭제 처리에 실패했습니다."}${deletedTitles + deletedChapters ? " 앞선 일부 항목은 삭제되었습니다. 남은 URL을 다시 조회해 주세요." : ""}` });
-          setPreview(null);
-          setSelected({});
-          setDeleteProgress(null);
+        for (const key of batch) formData.append("selectedTargets", key);
+        try {
+          const next = await deleteCopyrightUrls(formData);
+          if (!next.success) throw new Error(next.error ?? "삭제 처리에 실패했습니다.");
+          current = {
+            ...current,
+            nextBatch: index + 1,
+            deletedTitles: current.deletedTitles + next.deletedTitles,
+            deletedChapters: current.deletedChapters + next.deletedChapters
+          };
+          setResumeRun(current);
+          setDeleteProgress({ complete: current.nextBatch, total: current.totalBatches });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "서버 응답이 끊겼습니다.";
+          setResumeRun(current);
+          setResult({
+            success: false,
+            deletedTitles: current.deletedTitles,
+            deletedChapters: current.deletedChapters,
+            error: `${index + 1}번째 묶음에서 멈췄습니다: ${message} 남은 묶음을 이어서 실행하거나, URL을 다시 조회해 상태를 확인해 주세요.`
+          });
+          setDeleteProgress({ complete: current.nextBatch, total: current.totalBatches });
           return;
         }
-        deletedTitles += next.deletedTitles;
-        deletedChapters += next.deletedChapters;
-        setDeleteProgress({ complete: index + 1, total: batches.length });
       }
-      setResult({ success: true, deletedTitles, deletedChapters });
+      setResult({ success: true, deletedTitles: current.deletedTitles, deletedChapters: current.deletedChapters });
+      setResumeRun(null);
       setPreview(null);
       setSelected({});
       setDeleteProgress(null);
@@ -71,7 +99,7 @@ export function CopyrightRemovalForm() {
         <textarea
           id="copyright-urls"
           value={input}
-          onChange={(event) => { setInput(event.target.value); setPreview(null); setResult(null); }}
+          onChange={(event) => { setInput(event.target.value); setPreview(null); setResult(null); setResumeRun(null); }}
           rows={10}
           maxLength={200_000}
           placeholder={'https://manga24.net/en/manga/example-title\nhttps://manga24.net/en/manga/example-title/chapter/chapter-1'}
@@ -107,7 +135,7 @@ export function CopyrightRemovalForm() {
                 return <div key={group.key} className="rounded-lg border border-blue-200 bg-white p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-black">{group.author} · 작품 {group.titles.length}개</p>
-                    <button type="button" disabled={isDeleting} onClick={() => setSelected((current) => ({ ...current, ...Object.fromEntries(group.titles.map((title) => [`title:${title.id}`, !allSelected])) }))} className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold disabled:opacity-50">
+                    <button type="button" disabled={isDeleting || resumeRun !== null} onClick={() => setSelected((current) => ({ ...current, ...Object.fromEntries(group.titles.map((title) => [`title:${title.id}`, !allSelected])) }))} className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold disabled:opacity-50">
                       {allSelected ? "이 작가 작품 선택 해제" : "이 작가 작품 모두 선택"}
                     </button>
                   </div>
@@ -124,7 +152,7 @@ export function CopyrightRemovalForm() {
           </section> : null}
           {preview.targets.length ? <ul className="mt-4 divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
             {preview.targets.map((target) => <li key={target.key} className="flex gap-3 p-3">
-              <input type="checkbox" checked={isCoveredBySelectedTitle(target, selected) || Boolean(selected[target.key])} disabled={isCoveredBySelectedTitle(target, selected) || isDeleting} onChange={(event) => setSelected((current) => ({ ...current, [target.key]: event.target.checked }))} className="mt-1 h-4 w-4 accent-[var(--accent)]" aria-label={`${target.title} 선택`} />
+              <input type="checkbox" checked={isCoveredBySelectedTitle(target, selected) || Boolean(selected[target.key])} disabled={isCoveredBySelectedTitle(target, selected) || isDeleting || resumeRun !== null} onChange={(event) => setSelected((current) => ({ ...current, [target.key]: event.target.checked }))} className="mt-1 h-4 w-4 accent-[var(--accent)]" aria-label={`${target.title} 선택`} />
               <div className="min-w-0 flex-1">
                 <p className="font-bold">{target.kind === "title" ? "작품 전체" : `챕터 ${target.chapterNumber}`} · {target.title}</p>
                 <p className="mt-1 break-all font-mono text-xs text-[var(--muted)]">/{target.slug}</p>
@@ -142,7 +170,7 @@ export function CopyrightRemovalForm() {
 
           {selectable.length ? <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
             <p className="max-w-xl text-xs leading-5 text-[var(--muted)]">삭제 후 복구할 수 없습니다. 작품 전체를 선택하면 해당 작품의 모든 챕터와 저장된 미디어가 함께 삭제됩니다.</p>
-            <button type="button" disabled={isDeleting || selectedTargets.length === 0} onClick={runDelete} className="rounded-xl bg-red-700 px-5 py-3 text-sm font-black text-white disabled:opacity-50">
+            <button type="button" disabled={isDeleting || resumeRun !== null || selectedTargets.length === 0} onClick={runDelete} className="rounded-xl bg-red-700 px-5 py-3 text-sm font-black text-white disabled:opacity-50">
               {isDeleting ? `삭제 처리 중… ${deleteProgress?.complete ?? 0}/${deleteProgress?.total ?? 0} 묶음` : `선택 항목 ${selectedTargets.length}개 영구 삭제`}
             </button>
           </div> : null}
@@ -152,6 +180,13 @@ export function CopyrightRemovalForm() {
       {result ? <p role="status" className={`rounded-xl border p-4 text-sm font-bold ${result.success ? "border-green-200 bg-green-50 text-green-900" : "border-red-200 bg-red-50 text-red-900"}`}>
         {result.success ? `삭제 완료: 작품 ${result.deletedTitles}개, 챕터 ${result.deletedChapters}개. 관련 사이트맵 경로를 갱신하고 IndexNow에 알렸습니다.` : `${result.error ?? "삭제 중 오류가 발생했습니다."}${result.deletedTitles + result.deletedChapters ? ` 삭제 완료된 항목: 작품 ${result.deletedTitles}개, 챕터 ${result.deletedChapters}개.` : ""}`}
       </p> : null}
+      {resumeRun && !isDeleting ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <p className="text-sm font-bold text-amber-950">진행 {resumeRun.nextBatch}/{resumeRun.totalBatches} 묶음 · 이미 완료된 삭제는 유지됩니다.</p>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => processDeletion(resumeRun)} className="rounded-lg bg-[var(--foreground)] px-4 py-2 text-xs font-black text-[var(--background)]">남은 삭제 이어서 진행</button>
+          <button type="button" onClick={runPreview} className="rounded-lg border border-amber-300 px-4 py-2 text-xs font-black text-amber-950">URL 다시 조회</button>
+        </div>
+      </div> : null}
     </section>
   );
 }

@@ -4,7 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/admin/auth";
 import { clearCatalogMemoryCache, isDatabaseConfigured } from "@/lib/data/source";
-import { findCopyrightTargets, getCopyrightRemovalAssets, deleteCopyrightDbTargets } from "@/lib/db/queries/copyright-removal";
+import { findCopyrightTargets, getCopyrightRemovalAssets, deleteCopyrightDbTargets, validateCopyrightRemovalSelection } from "@/lib/db/queries/copyright-removal";
 import { deleteStoredAssets } from "@/lib/media/delete";
 import { getPublishedChapterUrls, getPublishedTitleUrls, submitIndexNow, uniqueUrls } from "@/lib/search-indexing";
 import { locales } from "@/lib/i18n";
@@ -12,6 +12,7 @@ import type { CopyrightAuthorTarget } from "@/lib/db/queries/copyright-removal";
 
 const maxUrlCount = 500;
 const maxInputLength = 200_000;
+const maxTargetsPerDeleteRequest = 10;
 
 export type CopyrightRemovalTarget = {
   key: string;
@@ -54,25 +55,20 @@ export async function deleteCopyrightUrls(formData: FormData): Promise<Copyright
   if (!session) return { success: false, deletedTitles: 0, deletedChapters: 0, error: "관리자 로그인 후 이용해 주세요." };
   if (!isDatabaseConfigured()) return { success: false, deletedTitles: 0, deletedChapters: 0, error: "데이터베이스가 설정되어 있지 않습니다." };
 
-  const rawInput = formData.get("urls");
   const selectedInput = formData.getAll("selectedTargets").filter((value): value is string => typeof value === "string");
-  const selectedSchema = z.array(z.string().regex(/^(title|chapter):[0-9a-f-]{36}$/i)).max(maxUrlCount);
+  const selectedSchema = z.array(z.string().regex(/^(title|chapter):[0-9a-f-]{36}$/i)).max(maxTargetsPerDeleteRequest);
   const selectedResult = selectedSchema.safeParse([...new Set(selectedInput)]);
-  if (typeof rawInput !== "string" || !selectedResult.success || selectedResult.data.length === 0) {
-    return { success: false, deletedTitles: 0, deletedChapters: 0, error: "삭제할 대상을 선택하고 URL을 다시 확인해 주세요." };
+  if (!selectedResult.success || selectedResult.data.length === 0) {
+    return { success: false, deletedTitles: 0, deletedChapters: 0, error: "삭제할 대상을 선택해 주세요." };
   }
 
-  const preview = await resolvePreview(rawInput);
-  if (preview.error) return { success: false, deletedTitles: 0, deletedChapters: 0, error: preview.error };
-  const available = new Map(preview.targets.map((target) => [target.key, target]));
-  const requested = selectedResult.data.filter((key) => available.has(key));
-  const titleIds = [...new Set(requested.filter((key) => key.startsWith("title:")).map((key) => key.slice(6)))];
-  const titleIdSet = new Set(titleIds);
-  const chapterIds = [...new Set(requested.filter((key) => key.startsWith("chapter:")).map((key) => key.slice(8)))]
-    .filter((id) => !titleIdSet.has(available.get(`chapter:${id}`)?.titleId ?? ""));
-  if (!titleIds.length && !chapterIds.length) {
-    return { success: false, deletedTitles: 0, deletedChapters: 0, error: "선택한 대상이 더 이상 존재하지 않습니다. URL을 다시 조회해 주세요." };
-  }
+  const requested = selectedResult.data;
+  const requestedTitleIds = [...new Set(requested.filter((key) => key.startsWith("title:")).map((key) => key.slice(6)))];
+  const requestedChapterIds = [...new Set(requested.filter((key) => key.startsWith("chapter:")).map((key) => key.slice(8)))];
+  const validated = await validateCopyrightRemovalSelection(requestedTitleIds, requestedChapterIds);
+  const titleIds = validated.titleIds;
+  const titleIdsSet = new Set(titleIds);
+  const chapterIds = validated.chapters.filter((chapter) => !titleIdsSet.has(chapter.titleId)).map((chapter) => chapter.id);
 
   const [titleUrls, chapterUrls] = await Promise.all([
     getPublishedTitleUrls(titleIds),
