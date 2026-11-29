@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { assets, chapterPages, chapters, titles } from "@/db/schema";
 import { getDb } from "@/lib/db/client";
 import type { StoredAsset } from "@/lib/db/queries/media";
+import { authorPathKey } from "@/lib/authors";
 
 export type CopyrightTitleTarget = {
   id: string;
@@ -21,16 +22,43 @@ export type CopyrightChapterTarget = {
   format: "manga" | "manhwa";
 };
 
-export async function findCopyrightTargets(slugs: string[], chapterRequests: Array<{ titleSlug: string; chapterSlug: string }>) {
-  const uniqueSlugs = [...new Set(slugs)];
-  if (!uniqueSlugs.length) return { titles: [] as CopyrightTitleTarget[], chapters: [] as CopyrightChapterTarget[] };
+export type CopyrightAuthorTarget = {
+  key: string;
+  author: string;
+  titles: CopyrightTitleTarget[];
+};
 
-  const titleRows = await getDb().select({
+export async function findCopyrightTargets(
+  slugs: string[],
+  chapterRequests: Array<{ titleSlug: string; chapterSlug: string }>,
+  authorKeys: string[]
+) {
+  const uniqueSlugs = [...new Set(slugs)];
+  const uniqueAuthorKeys = [...new Set(authorKeys)];
+  if (!uniqueSlugs.length && !uniqueAuthorKeys.length) return { titles: [] as CopyrightTitleTarget[], chapters: [] as CopyrightChapterTarget[], authors: [] as CopyrightAuthorTarget[] };
+
+  const titleRows = uniqueSlugs.length ? await getDb().select({
     id: titles.id,
     slug: titles.slug,
     title: titles.originalTitle,
     format: titles.format
-  }).from(titles).where(inArray(titles.slug, uniqueSlugs));
+  }).from(titles).where(inArray(titles.slug, uniqueSlugs)) : [];
+
+  const authorRows = uniqueAuthorKeys.length
+    ? await getDb().selectDistinct({ author: titles.authorName }).from(titles)
+    : [];
+  const authorNames = authorRows.map((row) => row.author).filter((author) => uniqueAuthorKeys.includes(authorPathKey(author)));
+  const authorTitles = authorNames.length
+    ? await getDb().select({ id: titles.id, slug: titles.slug, title: titles.originalTitle, format: titles.format, author: titles.authorName })
+      .from(titles).where(inArray(titles.authorName, authorNames))
+    : [];
+  const authorsByKey = new Map<string, CopyrightAuthorTarget>();
+  for (const row of authorTitles) {
+    const key = authorPathKey(row.author);
+    const group = authorsByKey.get(key) ?? { key, author: row.author, titles: [] };
+    group.titles.push({ id: row.id, slug: row.slug, title: row.title, format: row.format });
+    authorsByKey.set(key, group);
+  }
 
   const titleIdBySlug = new Map(titleRows.map((row) => [row.slug, row.id]));
   const relevantTitleIds = [...new Set(chapterRequests.map((request) => titleIdBySlug.get(request.titleSlug)).filter((id): id is string => Boolean(id)))];
@@ -53,7 +81,8 @@ export async function findCopyrightTargets(slugs: string[], chapterRequests: Arr
   const wantedPairs = new Set(chapterRequests.map((request) => `${request.titleSlug}/${request.chapterSlug}`));
   return {
     titles: titleRows,
-    chapters: chapterRows.filter((row) => wantedPairs.has(`${row.titleSlug}/${row.chapterSlug}`)).map((row) => ({ ...row, chapterNumber: String(row.chapterNumber) }))
+    chapters: chapterRows.filter((row) => wantedPairs.has(`${row.titleSlug}/${row.chapterSlug}`)).map((row) => ({ ...row, chapterNumber: String(row.chapterNumber) })),
+    authors: [...authorsByKey.values()]
   };
 }
 

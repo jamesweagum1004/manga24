@@ -8,6 +8,7 @@ import { findCopyrightTargets, getCopyrightRemovalAssets, deleteCopyrightDbTarge
 import { deleteStoredAssets } from "@/lib/media/delete";
 import { getPublishedChapterUrls, getPublishedTitleUrls, submitIndexNow, uniqueUrls } from "@/lib/search-indexing";
 import { locales } from "@/lib/i18n";
+import type { CopyrightAuthorTarget } from "@/lib/db/queries/copyright-removal";
 
 const maxUrlCount = 500;
 const maxInputLength = 200_000;
@@ -26,17 +27,18 @@ export type CopyrightRemovalTarget = {
 
 export type CopyrightRemovalPreview = {
   targets: CopyrightRemovalTarget[];
+  authorGroups: Array<CopyrightAuthorTarget & { sourceUrls: string[] }>;
   invalidUrls: string[];
   unmatchedUrls: string[];
   error?: string;
 };
 
-type ParsedUrl = { raw: string; slug: string; chapterSlug?: string };
+type ParsedUrl = { raw: string; slug?: string; chapterSlug?: string; authorKey?: string };
 
 export async function previewCopyrightUrls(rawInput: string): Promise<CopyrightRemovalPreview> {
   const session = await getAdminSession();
-  if (!session) return { targets: [], invalidUrls: [], unmatchedUrls: [], error: "관리자 로그인 후 이용해 주세요." };
-  if (!isDatabaseConfigured()) return { targets: [], invalidUrls: [], unmatchedUrls: [], error: "데이터베이스가 설정되어 있지 않습니다." };
+  if (!session) return { targets: [], authorGroups: [], invalidUrls: [], unmatchedUrls: [], error: "관리자 로그인 후 이용해 주세요." };
+  if (!isDatabaseConfigured()) return { targets: [], authorGroups: [], invalidUrls: [], unmatchedUrls: [], error: "데이터베이스가 설정되어 있지 않습니다." };
   return resolvePreview(rawInput);
 }
 
@@ -108,10 +110,10 @@ export async function deleteCopyrightUrls(formData: FormData): Promise<Copyright
 }
 
 async function resolvePreview(rawInput: string): Promise<CopyrightRemovalPreview> {
-  if (rawInput.length > maxInputLength) return { targets: [], invalidUrls: [], unmatchedUrls: [], error: "입력은 200KB 이하로 제한됩니다." };
+  if (rawInput.length > maxInputLength) return { targets: [], authorGroups: [], invalidUrls: [], unmatchedUrls: [], error: "입력은 200KB 이하로 제한됩니다." };
   const rawLines = rawInput.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
-  if (!rawLines.length) return { targets: [], invalidUrls: [], unmatchedUrls: [], error: "삭제할 URL을 한 줄에 하나씩 입력해 주세요." };
-  if (rawLines.length > maxUrlCount) return { targets: [], invalidUrls: [], unmatchedUrls: [], error: `한 번에 최대 ${maxUrlCount}개 URL까지 처리할 수 있습니다.` };
+  if (!rawLines.length) return { targets: [], authorGroups: [], invalidUrls: [], unmatchedUrls: [], error: "삭제할 URL을 한 줄에 하나씩 입력해 주세요." };
+  if (rawLines.length > maxUrlCount) return { targets: [], authorGroups: [], invalidUrls: [], unmatchedUrls: [], error: `한 번에 최대 ${maxUrlCount}개 URL까지 처리할 수 있습니다.` };
 
   const parsed: ParsedUrl[] = [];
   const invalidUrls: string[] = [];
@@ -124,18 +126,39 @@ async function resolvePreview(rawInput: string): Promise<CopyrightRemovalPreview
     if (match) parsed.push(match);
     else invalidUrls.push(raw);
   }
-  if (!parsed.length) return { targets: [], invalidUrls, unmatchedUrls: [], error: "지원되는 Manga24 작품 또는 챕터 URL을 찾지 못했습니다." };
+  if (!parsed.length) return { targets: [], authorGroups: [], invalidUrls, unmatchedUrls: [], error: "지원되는 Manga24 작가·작품·챕터 URL을 찾지 못했습니다." };
 
   const found = await findCopyrightTargets(
-    parsed.map((item) => item.slug),
-    parsed.filter((item): item is ParsedUrl & { chapterSlug: string } => Boolean(item.chapterSlug)).map((item) => ({ titleSlug: item.slug, chapterSlug: item.chapterSlug }))
+    parsed.flatMap((item) => item.slug ? [item.slug] : []),
+    parsed.filter((item): item is ParsedUrl & { slug: string; chapterSlug: string } => Boolean(item.slug && item.chapterSlug)).map((item) => ({ titleSlug: item.slug, chapterSlug: item.chapterSlug })),
+    parsed.flatMap((item) => item.authorKey ? [item.authorKey] : [])
   );
   const titleBySlug = new Map(found.titles.map((title) => [title.slug, title]));
   const chapterByPath = new Map(found.chapters.map((chapter) => [`${chapter.titleSlug}/${chapter.chapterSlug}`, chapter]));
   const targetsByKey = new Map<string, CopyrightRemovalTarget>();
+  const authorGroupsByKey = new Map<string, CopyrightAuthorTarget & { sourceUrls: string[] }>();
   const unmatchedUrls: string[] = [];
 
   for (const item of parsed) {
+    if (item.authorKey) {
+      const author = found.authors.find((candidate) => candidate.key === item.authorKey);
+      if (!author) {
+        unmatchedUrls.push(item.raw);
+        continue;
+      }
+      const existingGroup = authorGroupsByKey.get(author.key);
+      if (existingGroup) {
+        if (!existingGroup.sourceUrls.includes(item.raw)) existingGroup.sourceUrls.push(item.raw);
+      } else {
+        authorGroupsByKey.set(author.key, { ...author, sourceUrls: [item.raw] });
+      }
+      for (const title of author.titles) addTitleTarget(targetsByKey, title, item.raw);
+      continue;
+    }
+    if (!item.slug) {
+      unmatchedUrls.push(item.raw);
+      continue;
+    }
     const title = titleBySlug.get(item.slug);
     if (!title) {
       unmatchedUrls.push(item.raw);
@@ -182,7 +205,26 @@ async function resolvePreview(rawInput: string): Promise<CopyrightRemovalPreview
   for (const target of targetsByKey.values()) {
     if (target.kind === "chapter" && selectedTitleIds.has(target.titleId)) target.includedInTitleDeletion = true;
   }
-  return { targets: [...targetsByKey.values()], invalidUrls, unmatchedUrls };
+  return { targets: [...targetsByKey.values()], authorGroups: [...authorGroupsByKey.values()], invalidUrls, unmatchedUrls };
+}
+
+function addTitleTarget(targetsByKey: Map<string, CopyrightRemovalTarget>, title: { id: string; slug: string; title: string }, sourceUrl: string) {
+  const key = `title:${title.id}`;
+  const existing = targetsByKey.get(key);
+  if (existing) {
+    if (!existing.sourceUrls.includes(sourceUrl)) existing.sourceUrls.push(sourceUrl);
+  } else {
+    targetsByKey.set(key, {
+      key,
+      id: title.id,
+      titleId: title.id,
+      kind: "title",
+      title: title.title,
+      slug: title.slug,
+      sourceUrls: [sourceUrl],
+      includedInTitleDeletion: false
+    });
+  }
 }
 
 function parseMangaUrl(value: string): ParsedUrl | null {
@@ -191,6 +233,9 @@ function parseMangaUrl(value: string): ParsedUrl | null {
     if (!["https:", "http:"].includes(url.protocol) || !["manga24.net", "www.manga24.net"].includes(url.hostname.toLowerCase())) return null;
     const segments = url.pathname.split("/").filter(Boolean).map((segment) => decodeURIComponent(segment));
     if (segments.length && locales.includes(segments[0] as typeof locales[number])) segments.shift();
+    if (segments[0] === "authors" && segments.length === 2 && /^[\p{Letter}\p{Number}-]{1,100}$/u.test(segments[1])) {
+      return { raw: value, authorKey: segments[1] };
+    }
     if (segments[0] !== "manga" || segments.length < 2) return null;
     const slug = segments[1];
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(slug)) return null;

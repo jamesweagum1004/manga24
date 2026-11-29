@@ -98,6 +98,30 @@ export function CopyrightRemovalForm() {
           </div>
 
           {preview.error ? <p className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-800">{preview.error}</p> : null}
+          {preview.authorGroups.length ? <section className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
+            <h3 className="font-black text-blue-950">작가 URL에서 찾은 작품</h3>
+            <p className="mt-1 text-xs leading-5 text-blue-900">작가 페이지 자체는 별도 작품 데이터가 아닙니다. 아래 작가 URL에 연결된 작품을 확인하고, 필요한 작품을 선택해 삭제해 주세요.</p>
+            <div className="mt-3 grid gap-3">
+              {preview.authorGroups.map((group) => {
+                const allSelected = group.titles.length > 0 && group.titles.every((title) => selected[`title:${title.id}`]);
+                return <div key={group.key} className="rounded-lg border border-blue-200 bg-white p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-black">{group.author} · 작품 {group.titles.length}개</p>
+                    <button type="button" disabled={isDeleting} onClick={() => setSelected((current) => ({ ...current, ...Object.fromEntries(group.titles.map((title) => [`title:${title.id}`, !allSelected])) }))} className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold disabled:opacity-50">
+                      {allSelected ? "이 작가 작품 선택 해제" : "이 작가 작품 모두 선택"}
+                    </button>
+                  </div>
+                  <details className="mt-2">
+                    <summary className="cursor-pointer text-xs font-bold text-[var(--muted)]">작품 목록 및 일치 URL 보기</summary>
+                    <ul className="mt-2 max-h-40 overflow-auto rounded-lg bg-[var(--background)] p-2 text-xs leading-5">
+                      {group.titles.map((title) => <li key={title.id}>{title.title} <span className="font-mono text-[var(--muted)]">({title.slug})</span></li>)}
+                    </ul>
+                    <UrlList urls={group.sourceUrls} />
+                  </details>
+                </div>;
+              })}
+            </div>
+          </section> : null}
           {preview.targets.length ? <ul className="mt-4 divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
             {preview.targets.map((target) => <li key={target.key} className="flex gap-3 p-3">
               <input type="checkbox" checked={isCoveredBySelectedTitle(target, selected) || Boolean(selected[target.key])} disabled={isCoveredBySelectedTitle(target, selected) || isDeleting} onChange={(event) => setSelected((current) => ({ ...current, [target.key]: event.target.checked }))} className="mt-1 h-4 w-4 accent-[var(--accent)]" aria-label={`${target.title} 선택`} />
