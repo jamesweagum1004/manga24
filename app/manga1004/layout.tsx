@@ -9,6 +9,7 @@ const sections = [
   { label: "Overview", links: [{ href: "/manga1004/dashboard", label: "Dashboard", icon: "D" }] },
   { label: "Content", links: [
     { href: "/manga1004/titles", label: "Titles", icon: "T" },
+    { href: "/manga1004/copyright-removal", label: "Copyright URL removal", icon: "C" },
     { href: "/manga1004/titles/new", label: "New Title", icon: "+" },
     { href: "/manga1004/tags", label: "Tags", icon: "#" },
     { href: "/manga1004/home-sections", label: "Homepage", icon: "H" }

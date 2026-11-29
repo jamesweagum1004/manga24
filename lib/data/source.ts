@@ -33,6 +33,10 @@ type CatalogMemoryCache = { value: Promise<CatalogTitles>; expiresAt: number };
 const catalogCacheKey = Symbol.for("manga24.publicCatalogCache");
 const catalogGlobal = globalThis as typeof globalThis & { [catalogCacheKey]?: CatalogMemoryCache };
 
+export function clearCatalogMemoryCache() {
+  delete catalogGlobal[catalogCacheKey];
+}
+
 // React cache deduplicates reads within one render. A short process-memory
 // cache also shares the catalog across consecutive locale/list requests
 // without serializing it into Next's persistent cache, whose item limit is
