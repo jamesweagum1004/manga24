@@ -211,6 +211,13 @@
       "when": 1793424000000,
       "tag": "0029_audience_country_ads",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796031438000,
+      "tag": "0030_author_pages_indexing",
+      "breakpoints": true
     }
   ]
 }

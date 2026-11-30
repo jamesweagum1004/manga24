@@ -112,6 +112,7 @@ export async function updateSeoSettingsAction(formData: FormData) {
     sitemapIncludeTitles: formData.get("sitemapIncludeTitles") === "on",
     sitemapIncludeChapters: formData.get("sitemapIncludeChapters") === "on",
     sitemapIncludeTags: formData.get("sitemapIncludeTags") === "on",
+    authorPagesIndexable: formData.get("authorPagesIndexable") === "on",
     indexnowEnabled,
     indexnowKey: indexnowKey?.data ?? null
   });

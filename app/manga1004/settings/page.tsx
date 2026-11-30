@@ -95,6 +95,7 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
               <Toggle name="sitemapIncludeTitles" defaultChecked={settings.sitemapIncludeTitles} title="Include title pages" description="Includes published manga and manhwa detail pages." />
               <Toggle name="sitemapIncludeChapters" defaultChecked={settings.sitemapIncludeChapters} title="Include chapter pages" description="Includes published reader chapter URLs. This can create the most entries." />
               <Toggle name="sitemapIncludeTags" defaultChecked={settings.sitemapIncludeTags} title="Include tag pages" description="Includes tag archive pages used by published titles." />
+              <Toggle name="authorPagesIndexable" defaultChecked={settings.authorPagesIndexable} title="Allow author pages in Google search" description="When off, author pages stay accessible to visitors but use noindex and are omitted from the sitemap." />
             </div>
           </div>
           <div className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4">

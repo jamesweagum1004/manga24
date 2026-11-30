@@ -18,7 +18,7 @@ export async function getSitemapEntries(locale: Locale, kind: SitemapKind) {
   }
   const rows = (await listSitemapTitles()).filter((row) => row.displayLocales.includes(locale));
   const entries: SitemapEntry[] = settings.sitemapIncludeTitles ? rows.map((row) => ({ url: siteUrl(`/${locale}/manga/${row.slug}`), lastModified: latestDate(row.updatedAt, row.publishedAt) })) : [];
-  if (settings.sitemapIncludeTitles) {
+  if (settings.sitemapIncludeTitles && settings.authorPagesIndexable) {
     const authorDates = new Map<string, Date>();
     for (const row of rows) {
       if (!row.authorName.trim()) continue;

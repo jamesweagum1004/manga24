@@ -10,6 +10,7 @@ type MetadataInput = {
   description: string;
   image?: string;
   noIndex?: boolean;
+  noFollow?: boolean;
   keywords?: string[];
   availableLocales?: Locale[];
 };
@@ -57,7 +58,7 @@ export async function buildMetadata(input: MetadataInput): Promise<Metadata> {
       description: input.description,
       images: [image]
     },
-    robots: input.noIndex ? { index: false, follow: false } : undefined
+    robots: input.noIndex || input.noFollow ? { index: !input.noIndex, follow: !input.noFollow } : undefined
   };
 }
 
