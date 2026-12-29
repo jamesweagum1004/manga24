@@ -1,1 +1,1 @@
-ALTER TABLE "site_settings" ADD COLUMN "view_counts_enabled" boolean DEFAULT true NOT NULL;
+ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "view_counts_enabled" boolean DEFAULT true NOT NULL;
