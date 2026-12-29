@@ -1,7 +1,7 @@
 import { ContentImage as Image } from "@/components/content-image";
 import Link from "next/link";
 import type { Locale } from "@/lib/i18n";
-import type { DemoTitle } from "@/lib/demo-data";
+import type { RailTitle } from "@/lib/rail-title";
 import { localizedPath } from "@/lib/routes";
 import { UpdateBadge } from "./update-badge";
 
@@ -13,7 +13,7 @@ export function RankedMangaCard({
   eager = false,
   badge
 }: {
-  title: DemoTitle;
+  title: RailTitle;
   locale: Locale;
   rank: number;
   priority?: boolean;

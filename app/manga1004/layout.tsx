@@ -33,11 +33,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="border-t border-white/10 p-4"><p className="truncate px-3 text-sm font-bold">{session.username}</p><p className="px-3 text-xs text-white/40">Administrator</p><form action={logoutAdminAction} className="mt-3"><button className="w-full rounded-xl border border-white/10 px-3 py-2 text-left text-sm font-bold hover:bg-white/10">Sign out</button></form></div>
       </aside>
       <div className="min-w-0">
-        <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur lg:hidden"><div className="flex items-center justify-between px-4 py-3"><Link href="/" target="_blank" className="font-black">Manga24 · <span className="text-xs text-[var(--accent)]">Visit Site ↗</span></Link><form action={logoutAdminAction}><button className="text-xs font-black text-[var(--accent)]">Sign out</button></form></div><nav className="no-scrollbar flex gap-1 overflow-x-auto px-3 pb-3">{links.map((link) => <Link key={link.href} href={link.href} className="shrink-0 rounded-full bg-[var(--surface-strong)] px-3 py-2 text-xs font-black">{link.label}</Link>)}</nav></header>
+        <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur lg:hidden"><div className="flex items-center justify-between px-4 py-3"><Link href="/" target="_blank" className="font-black">Manga24 · <span className="text-xs text-[var(--accent)]">Visit Site ↗</span></Link><form action={logoutAdminAction}><button className="text-xs font-black text-[var(--accent)]">Sign out</button></form></div><nav className="no-scrollbar flex gap-1 overflow-x-auto px-3 pb-3">{links.map((link) => <Link key={link.href} href={link.href} prefetch={false} className="shrink-0 rounded-full bg-[var(--surface-strong)] px-3 py-2 text-xs font-black">{link.label}</Link>)}</nav></header>
         {children}
       </div>
     </div>
   );
 }
 
-function AdminLink({ href, label, icon }: { href: string; label: string; icon: string }) { return <Link href={href} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold text-white/75 hover:bg-white/10 hover:text-white"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs">{icon}</span>{label}</Link>; }
+function AdminLink({ href, label, icon }: { href: string; label: string; icon: string }) { return <Link href={href} prefetch={false} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold text-white/75 hover:bg-white/10 hover:text-white"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs">{icon}</span>{label}</Link>; }

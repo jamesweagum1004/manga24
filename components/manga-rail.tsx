@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import type { Locale } from "@/lib/i18n";
-import type { DemoTitle } from "@/lib/demo-data";
+import type { RailTitle } from "@/lib/rail-title";
 import { CompactMangaCard } from "./compact-manga-card";
 import { MangaRailHeader } from "./manga-rail-header";
 import { RankedMangaCard } from "./ranked-manga-card";
@@ -22,7 +22,7 @@ export function MangaRail({
   title: string;
   subtitle?: string;
   href?: string;
-  items: DemoTitle[];
+  items: RailTitle[];
   ranked?: boolean;
   cardVariant?: "standard" | "updates";
   locale: Locale;

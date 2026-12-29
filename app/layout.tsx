@@ -8,6 +8,9 @@ import { ClickFeedback } from "@/components/click-feedback";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
+  if ((await headers()).get("x-manga-admin") === "1") {
+    return { metadataBase: new URL(env.NEXT_PUBLIC_SITE_URL), title: "Admin | Manga24", robots: { index: false, follow: false } };
+  }
   const settings = await getSiteSettings();
   return {
     metadataBase: new URL(env.NEXT_PUBLIC_SITE_URL),
@@ -31,7 +34,11 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const [requestHeaders, settings] = await Promise.all([headers(), getSiteSettings()]);
+  const requestHeaders = await headers();
+  if (requestHeaders.get("x-manga-admin") === "1") {
+    return <html lang="en" suppressHydrationWarning><body>{children}<ClickFeedback /></body></html>;
+  }
+  const settings = await getSiteSettings();
   const rawLocale = requestHeaders.get("x-manga-locale") ?? "en";
   const locale = ["en", "es", "fr", "de", "pt"].includes(rawLocale) ? rawLocale : "en";
   return (

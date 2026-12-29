@@ -76,6 +76,7 @@ export const siteSettings = pgTable("site_settings", {
   sitemapIncludeChapters: boolean("sitemap_include_chapters").default(true).notNull(),
   sitemapIncludeTags: boolean("sitemap_include_tags").default(true).notNull(),
   authorPagesIndexable: boolean("author_pages_indexable").default(false).notNull(),
+  authorPagesEnabled: boolean("author_pages_enabled").default(false).notNull(),
   indexnowEnabled: boolean("indexnow_enabled").default(false).notNull(),
   indexnowKey: varchar("indexnow_key", { length: 128 }),
   autoPublishSchedules: jsonb("auto_publish_schedules").$type<Record<string, { enabled: boolean; intervalMinutes: number; batchSize: number; lastRunAt: string | null }>>(),

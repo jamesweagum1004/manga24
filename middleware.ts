@@ -33,6 +33,8 @@ export const config = {
 
 function nextWithLocale(request: NextRequest, forceNoIndex = false) {
   const requestHeaders = new Headers(request.headers);
+  const path = request.nextUrl.pathname;
+  requestHeaders.set("x-manga-admin", path === "/manga1004" || path.startsWith("/manga1004/") ? "1" : "0");
   const locale = request.nextUrl.pathname.split("/")[1];
   requestHeaders.set("x-manga-locale", ["en", "es", "fr", "de", "pt"].includes(locale) ? locale : "en");
   const response = NextResponse.next({ request: { headers: requestHeaders } });

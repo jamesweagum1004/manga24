@@ -26,7 +26,9 @@ const copy: Record<Locale, { eyebrow: string; works: string; work: string; back:
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { locale: rawLocale, authorKey } = await params;
   const locale = getLocaleOrDefault(rawLocale);
-  const [titles, settings] = await Promise.all([getCatalogTitles(locale), getSiteSettings()]);
+  const settings = await getSiteSettings();
+  if (!settings.authorPagesEnabled) return buildMetadata({ locale, path: `/authors/${authorKey}`, title: "Author unavailable", description: "Author page unavailable.", noIndex: true });
+  const titles = await getCatalogTitles(locale);
   const author = titles.find((title) => authorPathKey(title.author) === authorKey)?.author;
   const noIndex = !settings.authorPagesIndexable;
   if (!author) return buildMetadata({ locale, path: `/authors/${authorKey}`, title: "Author", description: "Manga24 author page.", noIndex });
@@ -35,6 +37,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function AuthorPage({ params, searchParams }: PageProps) {
   const [{ locale: rawLocale, authorKey }, query, settings] = await Promise.all([params, searchParams, getSiteSettings()]);
+  if (!settings.authorPagesEnabled) notFound();
   const locale = getLocaleOrDefault(rawLocale);
   const titles = (await getCatalogTitles(locale)).filter((title) => authorPathKey(title.author) === authorKey);
   if (titles.length === 0) notFound();

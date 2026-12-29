@@ -58,13 +58,13 @@ const getAllCatalogTitles = cache(async () => {
   }
 });
 
-export async function getCatalogTitles(locale?: Locale) {
+export const getCatalogTitles = cache(async (locale?: Locale) => {
   if (isDatabaseConfigured()) {
     return filterByLocale(await getAllCatalogTitles(), locale);
   }
 
   return filterByLocale(await getAllCatalogTitles(), locale);
-}
+});
 
 export async function getAdminTitleList() {
   if (isDatabaseConfigured()) {
@@ -74,7 +74,7 @@ export async function getAdminTitleList() {
   return adminTitleListFromDemoTitles(demoTitles);
 }
 
-export async function getLatestCatalogTitles(locale?: Locale) {
+export const getLatestCatalogTitles = cache(async (locale?: Locale) => {
   if (isDatabaseConfigured()) {
     const titles = await getAllCatalogTitles();
     // listDbTitles already sorts by the full published_at timestamp. The mapped
@@ -84,18 +84,18 @@ export async function getLatestCatalogTitles(locale?: Locale) {
   }
 
   return filterByLocale(latestTitles(), locale);
-}
+});
 
-export async function getPopularCatalogTitles(locale?: Locale) {
+export const getPopularCatalogTitles = cache(async (locale?: Locale) => {
   if (isDatabaseConfigured()) {
     const titles = await getAllCatalogTitles();
     return filterByLocale([...titles].sort((a, b) => b.viewCount - a.viewCount), locale);
   }
 
   return filterByLocale(popularTitles(), locale);
-}
+});
 
-export async function getRecentPopularCatalogTitles(locale: Locale, hours: number) {
+export const getRecentPopularCatalogTitles = cache(async (locale: Locale, hours: number) => {
   const catalog = await getCatalogTitles(locale);
   if (!isDatabaseConfigured()) return [...catalog].sort((a, b) => b.viewCount - a.viewCount);
 
@@ -110,9 +110,9 @@ export async function getRecentPopularCatalogTitles(locale: Locale, hours: numbe
     const recentDifference = (recentViews.get(right.slug) ?? 0) - (recentViews.get(left.slug) ?? 0);
     return recentDifference || right.viewCount - left.viewCount;
   });
-}
+});
 
-export async function getTodayPopularCatalogTitles(locale: Locale) {
+export const getTodayPopularCatalogTitles = cache(async (locale: Locale) => {
   const catalog = await getCatalogTitles(locale);
   if (!isDatabaseConfigured()) return [...catalog].sort((a, b) => b.viewCount - a.viewCount);
 
@@ -130,9 +130,9 @@ export async function getTodayPopularCatalogTitles(locale: Locale) {
   return catalog
     .filter((title) => (todayViews.get(title.slug) ?? 0) > 0)
     .sort((left, right) => (todayViews.get(right.slug) ?? 0) - (todayViews.get(left.slug) ?? 0));
-}
+});
 
-export async function getCatalogTitleBySlug(slug: string, locale?: Locale) {
+export const getCatalogTitleBySlug = cache(async (slug: string, locale?: Locale) => {
   if (isDatabaseConfigured()) {
     const title = await getDbTitleBySlug(slug);
     return title && isVisibleInLocale(title, locale) ? title : null;
@@ -140,7 +140,7 @@ export async function getCatalogTitleBySlug(slug: string, locale?: Locale) {
 
   const title = findTitle(slug) ?? null;
   return title && isVisibleInLocale(title, locale) ? title : null;
-}
+});
 
 export const getCatalogChapterBySlug = cache(async (titleSlug: string, chapterSlug: string, locale?: Locale) => {
   if (isDatabaseConfigured()) {

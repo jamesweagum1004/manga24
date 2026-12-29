@@ -72,7 +72,7 @@ export default async function TitleDetailPage({ params }: PageProps) {
               alternateName: title.originalTitle,
               description: title.descriptions[locale],
               image: coverUrl,
-              ...(settings.showAuthor ? { creator: { "@type": "Person", name: title.author, url: authorUrl } } : {}),
+              ...(settings.showAuthor ? { creator: { "@type": "Person", name: title.author, ...(settings.authorPagesEnabled ? { url: authorUrl } : {}) } } : {}),
               inLanguage: locale,
               genre: translatedTags,
               contentRating: title.contentRating,
@@ -123,7 +123,7 @@ export default async function TitleDetailPage({ params }: PageProps) {
             </div>
 
             <dl className="grid grid-cols-2 gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 sm:grid-cols-4">
-              {settings.showAuthor ? <StatLink label={t.author} value={title.author} href={localizedPath(locale, `/authors/${authorPathKey(title.author)}`)} /> : null}
+              {settings.showAuthor ? (settings.authorPagesEnabled ? <StatLink label={t.author} value={title.author} href={localizedPath(locale, `/authors/${authorPathKey(title.author)}`)} /> : <Stat label={t.author} value={title.author} />) : null}
               <Stat label={t.status} value={title.publicationStatus} />
               <Stat label={t.language} value={title.originalLanguage} />
               {settings.showChapters ? <Stat label={t.chapterCount} value={String(title.chapters.length)} /> : null}

@@ -90,12 +90,13 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
             <h3 className="font-black">Sitemap controls</h3>
             <p className="mt-1 text-xs leading-5 text-[var(--muted)]">Only enabled languages and published catalog content are included. Disabling the sitemap also removes its URL from robots.txt.</p>
             <div className="mt-4 grid gap-3 md:grid-cols-2">
+              <Toggle name="authorPagesEnabled" defaultChecked={settings.authorPagesEnabled} title="Enable author links and pages" description="When off, author names remain as text on titles, author pages are unavailable, and author URLs are removed from the sitemap." />
               <Toggle name="sitemapEnabled" defaultChecked={settings.sitemapEnabled} title="Enable sitemap.xml" description="Publish the XML sitemap for search engines." />
               <Toggle name="sitemapIncludeStatic" defaultChecked={settings.sitemapIncludeStatic} title="Include homepage and lists" description="Includes each language homepage, Latest, and Popular pages." />
               <Toggle name="sitemapIncludeTitles" defaultChecked={settings.sitemapIncludeTitles} title="Include title pages" description="Includes published manga and manhwa detail pages." />
               <Toggle name="sitemapIncludeChapters" defaultChecked={settings.sitemapIncludeChapters} title="Include chapter pages" description="Includes published reader chapter URLs. This can create the most entries." />
               <Toggle name="sitemapIncludeTags" defaultChecked={settings.sitemapIncludeTags} title="Include tag pages" description="Includes tag archive pages used by published titles." />
-              <Toggle name="authorPagesIndexable" defaultChecked={settings.authorPagesIndexable} title="Allow author pages in Google search" description="When off, author pages stay accessible to visitors but use noindex and are omitted from the sitemap." />
+              <Toggle name="authorPagesIndexable" defaultChecked={settings.authorPagesIndexable} title="Allow author pages in search engines" description="When author pages are enabled, allow indexing and sitemap inclusion. Leave off to exclude them from search." />
             </div>
           </div>
           <div className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4">

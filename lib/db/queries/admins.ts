@@ -9,7 +9,7 @@ export async function authenticateAdmin(username: string, password: string) {
   const [admin] = await db.select().from(admins).where(eq(admins.username, username)).limit(1);
 
   if (admin) {
-    if (!admin.isActive || !verifyAdminPassword(password, admin.passwordHash)) {
+    if (!admin.isActive || !(await verifyAdminPassword(password, admin.passwordHash))) {
       return null;
     }
     return admin;
@@ -22,7 +22,7 @@ export async function authenticateAdmin(username: string, password: string) {
   }
 
   const [demoAdmin] = await db.select().from(admins).where(isNull(admins.username)).limit(1);
-  const passwordHash = hashAdminPassword(password);
+  const passwordHash = await hashAdminPassword(password);
   if (demoAdmin) {
     const [initialized] = await db
       .update(admins)
@@ -74,7 +74,7 @@ export async function createAdmin(values: {
     username: values.username,
     email: values.email,
     displayName: values.displayName,
-    passwordHash: hashAdminPassword(values.password)
+    passwordHash: await hashAdminPassword(values.password)
   });
 }
 
@@ -89,7 +89,7 @@ export async function updateAdminAccount(
       email: values.email,
       displayName: values.displayName,
       isActive: values.isActive,
-      ...(values.password ? { passwordHash: hashAdminPassword(values.password) } : {}),
+      ...(values.password ? { passwordHash: await hashAdminPassword(values.password) } : {}),
       updatedAt: new Date()
     })
     .where(eq(admins.id, adminId));
@@ -98,13 +98,13 @@ export async function updateAdminAccount(
 export async function changeAdminPassword(adminId: string, currentPassword: string, newPassword: string) {
   const db = getDb();
   const [admin] = await db.select().from(admins).where(eq(admins.id, adminId)).limit(1);
-  if (!admin || !verifyAdminPassword(currentPassword, admin.passwordHash)) {
+  if (!admin || !(await verifyAdminPassword(currentPassword, admin.passwordHash))) {
     return false;
   }
 
   await db
     .update(admins)
-    .set({ passwordHash: hashAdminPassword(newPassword), updatedAt: new Date() })
+    .set({ passwordHash: await hashAdminPassword(newPassword), updatedAt: new Date() })
     .where(eq(admins.id, adminId));
   return true;
 }

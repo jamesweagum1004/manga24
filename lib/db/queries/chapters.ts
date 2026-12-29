@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { assets, chapterLocalizations, chapterPages, chapters, titles } from "@/db/schema";
 import type { DemoTitle } from "@/lib/demo-data";
 import { getDb } from "../client";
-import { getDbTitleBySlug } from "./titles";
+import { getDbTitleForChapter } from "./titles";
 
 export type AdminChapterListItem = {
   id: string;
@@ -43,7 +43,7 @@ export const emptyChapterFormValues: ChapterFormValues = {
 };
 
 export async function getDbChapterBySlug(titleSlug: string, chapterSlug: string) {
-  const title = await getDbTitleBySlug(titleSlug);
+  const title = await getDbTitleForChapter(titleSlug, chapterSlug);
   if (!title) {
     return null;
   }

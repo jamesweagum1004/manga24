@@ -18,7 +18,7 @@ export async function getSitemapEntries(locale: Locale, kind: SitemapKind) {
   }
   const rows = (await listSitemapTitles()).filter((row) => row.displayLocales.includes(locale));
   const entries: SitemapEntry[] = settings.sitemapIncludeTitles ? rows.map((row) => ({ url: siteUrl(`/${locale}/manga/${row.slug}`), lastModified: latestDate(row.updatedAt, row.publishedAt) })) : [];
-  if (settings.sitemapIncludeTitles && settings.authorPagesIndexable) {
+  if (settings.sitemapIncludeTitles && settings.authorPagesEnabled && settings.authorPagesIndexable) {
     const authorDates = new Map<string, Date>();
     for (const row of rows) {
       if (!row.authorName.trim()) continue;
@@ -44,10 +44,25 @@ export async function getSitemapEntries(locale: Locale, kind: SitemapKind) {
 export async function getSitemapFiles() {
   const settings = await getSiteSettings();
   if (!settings.sitemapEnabled) return [];
+  // Read each source once for the index, rather than rebuilding every locale's
+  // full sitemap (and repeating the database scans) just to count its URLs.
+  const [titles, chapters, tags] = await Promise.all([
+    settings.sitemapIncludeTitles ? listSitemapTitles() : [],
+    settings.sitemapIncludeChapters ? listSitemapChapters() : [],
+    settings.sitemapIncludeTags ? listSitemapTags() : []
+  ]);
   const files: Array<{ locale: Locale; kind: SitemapKind; page: number }> = [];
   for (const locale of locales.filter((item) => settings.enabledLocales.includes(item))) {
+    const localeTitles = titles.filter((row) => row.displayLocales.includes(locale));
+    const authorCount = settings.authorPagesEnabled && settings.authorPagesIndexable
+      ? new Set(localeTitles.filter((row) => row.authorName.trim()).map((row) => authorPathKey(row.authorName))).size : 0;
+    const tagCount = new Set(tags.filter((row) => row.displayLocales.includes(locale)).map((row) => row.slug)).size;
+    const counts = {
+      manga: localeTitles.length + authorCount + tagCount + (settings.sitemapIncludeStatic ? 3 : 0),
+      chapters: chapters.filter((row) => row.displayLocales.includes(locale)).length
+    };
     for (const kind of ["manga", "chapters"] as const) {
-      const count = (await getSitemapEntries(locale, kind)).length;
+      const count = counts[kind];
       for (let page = 1; page <= Math.max(1, Math.ceil(count / sitemapPageSize)); page += 1) files.push({ locale, kind, page });
     }
   }

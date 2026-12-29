@@ -1,9 +1,11 @@
 import "server-only";
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import { cookies } from "next/headers";
 
 export const adminSessionCookie = "manga24_admin_session";
 const sessionLifetimeSeconds = 60 * 60 * 8;
+const deriveKey = promisify(scrypt);
 
 export type AdminSession = {
   adminId: string;
@@ -11,13 +13,13 @@ export type AdminSession = {
   expiresAt: number;
 };
 
-export function hashAdminPassword(password: string) {
+export async function hashAdminPassword(password: string) {
   const salt = randomBytes(16);
-  const derived = scryptSync(password, salt, 64);
+  const derived = await deriveKey(password, salt, 64) as Buffer;
   return `scrypt:${salt.toString("hex")}:${derived.toString("hex")}`;
 }
 
-export function verifyAdminPassword(password: string, storedHash: string) {
+export async function verifyAdminPassword(password: string, storedHash: string) {
   const [algorithm, saltHex, hashHex] = storedHash.split(":");
   if (algorithm !== "scrypt" || !saltHex || !hashHex) {
     return false;
@@ -25,7 +27,7 @@ export function verifyAdminPassword(password: string, storedHash: string) {
 
   try {
     const expected = Buffer.from(hashHex, "hex");
-    const actual = scryptSync(password, Buffer.from(saltHex, "hex"), expected.length);
+    const actual = await deriveKey(password, Buffer.from(saltHex, "hex"), expected.length) as Buffer;
     return expected.length === actual.length && timingSafeEqual(expected, actual);
   } catch {
     return false;

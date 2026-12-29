@@ -8,6 +8,7 @@ import { SiteShell } from "@/components/site-shell";
 import { getCatalogTitles, getLatestCatalogTitles, getPopularCatalogTitles, getRecentPopularCatalogTitles, getTodayPopularCatalogTitles } from "@/lib/data/source";
 import { buildMetadata } from "@/lib/metadata";
 import type { DemoTitle } from "@/lib/demo-data";
+import { toRailTitle } from "@/lib/rail-title";
 import { getLocaleOrDefault } from "@/lib/i18n";
 import { listActiveAds } from "@/lib/db/queries/ads";
 import { getSiteSettings } from "@/lib/db/queries/settings";
@@ -89,7 +90,7 @@ export default async function HomePage({ params }: PageProps) {
                 title={section.title}
                 subtitle={section.subtitle}
                 href={section.href}
-                items={section.items}
+                items={section.items.map(toRailTitle)}
                 ranked={section.ranked}
                 cardVariant={section.cardVariant}
                 locale={locale}

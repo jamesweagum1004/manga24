@@ -160,7 +160,7 @@ export const emptyTitleFormValues: TitleFormValues = {
 
 export async function listDbTitles() {
   const rows = await selectPublishedTitleRows();
-  return hydrateTitleRows(rows, false);
+  return hydrateTitleRows(rows, false, true);
 }
 
 export async function listDbRecentTitleViews(since: Date, until?: Date) {
@@ -234,7 +234,13 @@ export async function listDbAdminTitles(): Promise<AdminTitleListItem[]> {
 
 export async function getDbTitleBySlug(slug: string) {
   const rows = await selectPublishedTitleRowsBySlug(slug);
-  const hydrated = await hydrateTitleRows(rows);
+  const hydrated = await hydrateTitleRows(rows, false);
+  return hydrated[0] ?? null;
+}
+
+export async function getDbTitleForChapter(slug: string, chapterSlug: string) {
+  const rows = await selectPublishedTitleRowsBySlug(slug);
+  const hydrated = await hydrateTitleRows(rows, true, false, chapterSlug);
   return hydrated[0] ?? null;
 }
 
@@ -524,7 +530,7 @@ async function selectTitleRowsById(id: string) {
   return selectBaseTitle().where(eq(titles.id, id)).limit(1);
 }
 
-async function hydrateTitleRows(rows: BaseTitleRow[], includeChapterPages = true): Promise<Array<DemoTitle & { id: string }>> {
+async function hydrateTitleRows(rows: BaseTitleRow[], includeChapterPages: boolean, latestOnly = false, pageChapterSlug?: string): Promise<Array<DemoTitle & { id: string }>> {
   if (rows.length === 0) {
     return [];
   }
@@ -537,7 +543,7 @@ async function hydrateTitleRows(rows: BaseTitleRow[], includeChapterPages = true
     getStoragePublicUrls()
   ]);
   const publicUrlByTitle = new Map(rows.map((row) => [row.id, storagePublicUrls[row.format] || settings.imageCdnUrl]));
-  const chaptersByTitle = await getChaptersByTitle(titleIds, publicUrlByTitle, includeChapterPages);
+  const chaptersByTitle = await getChaptersByTitle(titleIds, publicUrlByTitle, includeChapterPages, latestOnly, pageChapterSlug);
 
   return rows.map((row) =>
     mapTitleRow(row, publicUrlByTitle.get(row.id) ?? settings.imageCdnUrl, {
@@ -570,26 +576,24 @@ async function getTagSlugsByTitle(titleIds: string[]) {
   return groupBy(rows, (row) => row.titleId);
 }
 
-async function getChaptersByTitle(titleIds: string[], publicUrlByTitle: Map<string, string>, includePages: boolean) {
-  const chapterRows = await getDb()
-    .select()
-    .from(chapters)
-    .where(and(inArray(chapters.titleId, titleIds), eq(chapters.publicationStatus, "published")))
-    .orderBy(asc(chapters.chapterNumber));
+async function getChaptersByTitle(titleIds: string[], publicUrlByTitle: Map<string, string>, includePages: boolean, latestOnly: boolean, pageChapterSlug?: string) {
+  const db = getDb();
+  const filter = and(inArray(chapters.titleId, titleIds), eq(chapters.publicationStatus, "published"));
+  const chapterRows = !latestOnly
+    ? await db.select().from(chapters).where(filter).orderBy(asc(chapters.chapterNumber))
+    : await db.selectDistinctOn([chapters.titleId]).from(chapters).where(filter)
+      .orderBy(asc(chapters.titleId), desc(chapters.chapterNumber));
   if (chapterRows.length === 0) {
     return new Map<string, DemoChapter[]>();
   }
 
-  // Catalog cards only display the newest chapter. Keep full chapter history
-  // (and page assets) for title/reader routes, but avoid loading every chapter
-  // localization into each catalog response.
-  const hydratedChapterRows = includePages
-    ? chapterRows
-    : [...new Map(chapterRows.map((chapter) => [chapter.titleId, chapter])).values()];
+  // Catalog cards need only the newest chapter; readers need page assets only
+  // for the chapter being read. Title pages still receive the full chapter list.
+  const hydratedChapterRows = chapterRows;
   const chapterIds = hydratedChapterRows.map((chapter) => chapter.id);
   const [chapterLocalizationsByChapter, pagesByChapter] = await Promise.all([
     getChapterLocalizationsByChapter(chapterIds),
-    includePages ? getChapterPagesByChapter(chapterIds) : Promise.resolve(new Map<string, ChapterPageRow[]>())
+    includePages ? getChapterPagesByChapter(chapterRows.filter((chapter) => !pageChapterSlug || chapter.slug === pageChapterSlug).map((chapter) => chapter.id)) : Promise.resolve(new Map<string, ChapterPageRow[]>())
   ]);
 
   const mappedChapters = hydratedChapterRows.map((chapter) =>
